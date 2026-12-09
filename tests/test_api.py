@@ -102,9 +102,9 @@ def test_unknown_route_uses_error_shape(c):
 
 def test_doctors_and_branches_shapes(c, ds):
     d = c.get(V1 + "/doctors", headers=KEY).json()["doctors"]
-    assert len(d) == 8 and set(d[0]) == {"id", "name", "specialty", "default_slot_minutes", "photo_url"}
+    assert len(d) == len(ds.doctors) and set(d[0]) == {"id", "name", "specialty", "default_slot_minutes", "photo_url"}
     b = c.get(V1 + "/branches", headers=KEY).json()["branches"]
-    assert len(b) == 4 and set(b[0]) == {"id", "name", "address", "city", "phone"}
+    assert len(b) == len(ds.branches) and set(b[0]) == {"id", "name", "address", "city", "phone"}
 
 
 def test_doctor_schedule_shows_jamal_rotation(c, ds):
