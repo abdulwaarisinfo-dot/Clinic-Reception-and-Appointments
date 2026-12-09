@@ -185,5 +185,3 @@ python seed.py --clear   # wipe everything and leave an empty clinic (do this be
 - The dashboard login has no rate limiting or CSRF token (JSON endpoints require `application/json`, and the session
   cookie is `SameSite=Lax`). Put it behind HTTPS and add rate limiting before exposing it publicly.
 - The API has no rate limiting. Run it behind a gateway if the key could leak.
-#   C l i n i c - R e c e p t i o n - a n d - A p p o i n t m e n t s  
- 
