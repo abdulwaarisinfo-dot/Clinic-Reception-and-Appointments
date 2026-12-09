@@ -3,12 +3,15 @@ from __future__ import annotations
 from bson import ObjectId
 from bson.errors import InvalidId
 
-from app.db import get_db
+from fastapi import Request
+
 from app.services.errors import NotFound
 
 
-def get_database():
-    return get_db()
+def get_database(request: Request):
+    """The database for this app. The dashboard and the public API each get their own source
+    (see create_app), so sample data can never be reached through the API."""
+    return request.app.state.db_factory()
 
 
 def oid(value: str, what: str = "record") -> ObjectId:
