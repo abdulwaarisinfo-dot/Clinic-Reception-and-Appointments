@@ -37,9 +37,27 @@ The app refuses to start if a secret is missing. Nothing secret is hardcoded. Ge
 
 ## Demo data
 
-`seed.py` loads 4 Karachi branches, 8 doctors, schedule rules (including Dr. Jamal alternating Fridays between
-North Nazimabad and Gulistan-e-Johar), 2 leaves, 15 fake patients, about 40 upcoming appointments, and about 14 past
-ones (completed, no-show, cancelled). Dates are relative to the day you run it.
+`seed.py` loads a busy, fictional multi-branch Karachi clinic:
+
+| What | Count |
+|---|---|
+| Branches | 4 (North Nazimabad, Gulistan-e-Johar, DHA Phase 5, Clifton) |
+| Doctors | 12, across 8 specialties |
+| Schedule rules | 65 (some doctors at two branches, some morning-only or evening-only, different Friday hours) |
+| Alternate-week rotations | 4 doctors: Dr. Jamal Ahmed (Fridays, Gulistan-e-Johar / North Nazimabad), Dr. Kashif Mehmood (Saturdays), Dr. Mariam Zaidi (Thursdays), Dr. Rashid Chaudhry (Fridays) |
+| Leaves | 5: one past, one current, three upcoming. Two upcoming leaves (Dr. Nadia Rehman, Dr. Imran Qureshi) overlap existing bookings, so Leaves shows "need attention" |
+| Patients | 60, with fake phones `03XX-0000nnn`; about 10 have a plain note |
+| Appointments | about 250: ~155 in the past 60 days, ~10 today, ~90 in the next 14 days |
+
+Appointment statuses follow real life: past ones are mostly completed, with some no-show and cancelled; today mixes
+completed (slots already over), confirmed and pending; upcoming ones are mostly confirmed and pending, with a few
+cancelled. WhatsApp is the largest source. Mon, Tue and Sat are busier, Friday is lighter, Sunday is closed. About 20% of
+appointments carry a note. Upcoming appointments come from the availability engine's free slots, so they are valid by
+construction.
+
+All names, phone numbers (patients `03XX-0000nnn`, branches `+92 21 0000 01nn`) and addresses (area names only) are
+fictional. The generator uses a fixed random seed, so every reset gives the same demo, shifted to today's date.
+Run it on a day other than Sunday: Overview "today" is empty on Sundays.
 
 ```bash
 python seed.py            # seed only if the database is empty
