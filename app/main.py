@@ -12,10 +12,12 @@ from starlette.middleware.sessions import SessionMiddleware
 from urllib.parse import quote
 import logging
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.applications import Starlette
 from starlette.responses import HTMLResponse
+from starlette.routing import Route
 
 from app.config import get_settings
-from app.db import close_client, get_db, startup_checks
+from app.db import close_client, create_sample_db, get_db, startup_checks
 from app.routers.api_public import create_api_app
 from app.routers import appointments, auth, branches, dashboard, doctors, leaves, patients, schedules, ws
 from app.security import AuthRequired
@@ -37,15 +39,40 @@ def _error_page(code: int, title: str, body: str) -> HTMLResponse:
     return HTMLResponse(html, status_code=code)
 
 
-def create_app(db_factory=get_db) -> FastAPI:
-    """db_factory is injectable so startup can be tested against a mock or a real Mongo."""
+def _unavailable_api() -> Starlette:
+    """Stands in for /api/v1 when this process runs on sample data (the API only ever serves the real clinic)."""
+    async def unavailable(request: Request):
+        return JSONResponse({"error": {"code": "unavailable", "message": "The booking service is not available on this server."}},
+                            status_code=503)
+    return Starlette(routes=[Route("/{path:path}", unavailable, methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"])])
+
+
+def create_app(db_factory=None) -> FastAPI:
+    """One process runs ONE data source, chosen by DATA_SOURCE:
+
+      live    the real MongoDB (db_factory is injectable so startup can be tested against a mock or a real Mongo).
+      sample  an in-memory clinic built at startup. MongoDB is never contacted and /api/v1 answers 503.
+    """
     s = get_settings()
+    sample = s.DATA_SOURCE == "sample"
+    live_factory = db_factory or get_db
+    memory: dict = {}
+
+    def dashboard_db():
+        return memory["db"] if sample else live_factory()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        await startup_checks(db_factory())
-        yield
-        close_client()
+        log = logging.getLogger("uvicorn.error")  # uvicorn shows this logger by default; server logs only, never the UI
+        if sample:
+            memory["db"] = await create_sample_db()
+            log.info("DATA_SOURCE=sample, in-memory")
+            yield
+        else:
+            await startup_checks(live_factory())
+            log.info("DATA_SOURCE=live")
+            yield
+            close_client()
 
     # The dashboard has no public docs; the API (mounted below) serves its own /api/v1/docs.
     app = FastAPI(title="Dental Clinic Admin", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
@@ -86,7 +113,9 @@ def create_app(db_factory=get_db) -> FastAPI:
     for r in (auth.router, dashboard.router, appointments.router, branches.router, doctors.router,
               schedules.router, leaves.router, patients.router, ws.router):
         app.include_router(r)
-    app.state.api_app = create_api_app()
+    app.state.db_factory = dashboard_db
+    app.state.api_app = _unavailable_api() if sample else create_api_app()
+    app.state.api_app.state.db_factory = live_factory  # the API only ever uses the live database
     app.mount("/api/v1", app.state.api_app)
     return app
 
