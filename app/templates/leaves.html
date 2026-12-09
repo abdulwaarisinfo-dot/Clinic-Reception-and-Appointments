@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import icon, modal, empty_state, page_header %}
+{% block title %}Leaves{% endblock %}
+{% block content %}
+<div x-data="leavesPage()">
+  {% call page_header('Leaves', 'Doctor time off. Slots in the range are blocked; existing bookings are flagged, not cancelled.') %}
+    <button class="btn btn-primary" @click="openAdd()">{{ icon('plus') }}Add leave</button>
+  {% endcall %}
+
+  <div class="card overflow-hidden">
+    {% if not leaves %}
+      {% call empty_state('plane', 'No leave recorded', 'Add leave to block a doctor\'s slots and see which bookings are affected.') %}
+        <button class="btn btn-primary mt-4" @click="openAdd()">{{ icon('plus') }}Add leave</button>
+      {% endcall %}
+    {% else %}
+    <div class="overflow-x-auto">
+      <table class="min-w-full divide-y divide-gray-200">
+        <thead class="bg-gray-50"><tr><th class="th">Doctor</th><th class="th">Dates</th><th class="th">Reason</th><th class="th">Affected appointments</th><th class="th"></th></tr></thead>
+        <tbody class="divide-y divide-gray-100">
+          {% for l in leaves %}
+          <tr class="align-top {{ 'opacity-60' if l.is_past }}">
+            <td class="td font-medium text-gray-900">{{ l.doctor_name }}</td>
+            <td class="td whitespace-nowrap">{{ l.start_date|short_date }}{% if l.end_date != l.start_date %} – {{ l.end_date|short_date }}{% endif %}
+              {% if l.is_past %}<div><span class="badge badge-gray">Past</span></div>{% endif %}</td>
+            <td class="td">{{ l.reason or '—' }}</td>
+            <td class="td">
+              {% if l.affected %}
+                <span class="badge badge-amber">{{ l.affected|length }} need attention</span>
+                <ul class="mt-2 space-y-1 text-xs text-gray-600">
+                  {% for a in l.affected[:5] %}<li>{{ a.day_label }} {{ a.time_label }}, {{ a.patient_name }} <span class="text-gray-400">({{ a.branch_name }})</span></li>{% endfor %}
+                  {% if l.affected|length > 5 %}<li class="text-gray-400">and {{ l.affected|length - 5 }} more</li>{% endif %}
+                </ul>
+                <a href="/appointments" class="mt-1 inline-block text-xs text-teal-700 hover:underline">Open appointments to reschedule</a>
+              {% else %}<span class="text-gray-400">None</span>{% endif %}
+            </td>
+            <td class="td text-right">
+              <button class="btn btn-sm btn-danger" @click='askRemove({{ l.id|tojson }}, {{ (l.doctor_name ~ ", " ~ (l.start_date|short_date))|tojson }})'>Remove</button>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+  </div>
+
+  {% call modal('open', "'Add leave'") %}
+  <form @submit.prevent="save()" class="space-y-4 p-5" novalidate>
+    <div x-show="formError" x-cloak class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700" x-text="formError"></div>
+    <div>
+      <label class="label" for="l-doc">Doctor</label>
+      <select id="l-doc" class="input" :class="errors.doctor_id && 'input-error'" x-model="form.doctor_id">
+        <option value="">Select doctor</option>{% for d in doctors %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}
+      </select>
+      <p class="field-error" x-show="errors.doctor_id" x-text="errors.doctor_id"></p>
+    </div>
+    <div class="grid grid-cols-2 gap-4">
+      <div><label class="label" for="l-start">From</label><input id="l-start" type="date" class="input" :class="errors.start_date && 'input-error'" x-model="form.start_date" @change="if (!form.end_date || form.end_date < form.start_date) form.end_date = form.start_date"><p class="field-error" x-show="errors.start_date" x-text="errors.start_date"></p></div>
+      <div><label class="label" for="l-end">Until (inclusive)</label><input id="l-end" type="date" class="input" :class="(errors.end_date || errors.form) && 'input-error'" x-model="form.end_date"><p class="field-error" x-show="errors.end_date || errors.form" x-text="errors.end_date || errors.form"></p></div>
+    </div>
+    <div><label class="label" for="l-reason">Reason <span class="font-normal text-gray-400">(optional)</span></label><input id="l-reason" class="input" x-model="form.reason" placeholder="e.g. Conference"></div>
+    <div class="flex justify-end gap-2 border-t border-gray-200 pt-4">
+      <button type="button" class="btn" @click="open = false">Cancel</button>
+      <button class="btn btn-primary" :disabled="saving" x-text="saving ? 'Saving...' : 'Add leave'"></button>
+    </div>
+  </form>
+  {% endcall %}
+
+  {% call modal('removeOpen', "'Remove leave'", 'max-w-md') %}
+  <div class="p-5">
+    <p class="text-sm text-gray-700">Remove leave for <span class="font-medium" x-text="removeLabel"></span>? Their slots in that range become bookable again.</p>
+    <div class="mt-5 flex justify-end gap-2"><button class="btn" @click="removeOpen = false">Keep</button><button class="btn btn-danger" :disabled="saving" @click="remove()">Remove leave</button></div>
+  </div>
+  {% endcall %}
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+document.addEventListener('alpine:init', () => {
+  Alpine.data('leavesPage', () => ({
+    open: false, removeOpen: false, removeId: null, removeLabel: '', saving: false, errors: {}, formError: '',
+    form: { doctor_id: '', start_date: '', end_date: '', reason: '' },
+    openAdd() { this.form = { doctor_id: '', start_date: '', end_date: '', reason: '' }; this.errors = {}; this.formError = ''; this.open = true; },
+    async save() {
+      this.saving = true; this.errors = {}; this.formError = '';
+      try {
+        const r = await api('/leaves', { method: 'POST', body: this.form });
+        flash(r.affected_count ? `Leave added. ${r.affected_count} appointment${r.affected_count === 1 ? ' needs' : 's need'} rescheduling.` : 'Leave added'); location.reload();
+      } catch (e) { this.errors = e.errors || {}; this.formError = Object.keys(this.errors).length ? '' : e.message; this.saving = false; }
+    },
+    askRemove(id, label) { this.removeId = id; this.removeLabel = label; this.removeOpen = true; },
+    async remove() {
+      this.saving = true;
+      try { await api('/leaves/' + this.removeId, { method: 'DELETE' }); flash('Leave removed'); location.reload(); }
+      catch (e) { toast(e.message, 'error'); this.saving = false; this.removeOpen = false; }
+    },
+  }));
+});
+</script>
+{% endblock %}

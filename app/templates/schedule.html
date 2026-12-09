@@ -1,0 +1,266 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import icon, modal, empty_state, page_header %}
+{% block title %}Doctor schedule{% endblock %}
+{% set days = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'] %}
+{% block content %}
+{% if not selected %}
+  {% call page_header('Doctor schedule') %}{% endcall %}
+  <div class="card">{% call empty_state('stethoscope', 'No doctors yet', 'Add a doctor first, then come back to set their schedule.') %}
+    <a href="/doctors" class="btn btn-primary mt-4">Go to doctors</a>{% endcall %}</div>
+{% else %}
+<div x-data='scheduleRules({{ selected|tojson }}, {{ branches|tojson }})'>
+  {% call page_header('Doctor schedule', 'Where each doctor sits, by weekday and time.') %}
+    <select class="input !w-auto" aria-label="Doctor" onchange="location.href='/schedule?doctor_id='+this.value">
+      {% for d in doctors %}<option value="{{ d.id }}" {{ 'selected' if d.id == selected.id }}>{{ d.name }} · {{ d.specialty }}</option>{% endfor %}
+    </select>
+    <button class="btn btn-primary" @click="add()" {{ 'disabled' if not branches }}>{{ icon('plus') }}Add rule</button>
+  {% endcall %}
+
+  {% if not branches %}
+  <div class="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">Add at least one active branch before creating schedule rules.</div>
+  {% endif %}
+
+  <!-- Weekly pattern -->
+  <section class="mb-8">
+    <h2 class="mb-3 text-sm font-semibold text-gray-900">Weekly pattern</h2>
+    {% if not rules %}
+    <div class="card">{% call empty_state('calendar-clock', 'No schedule yet for ' ~ selected.name, 'Add a rule to say which branch this doctor sits at, and when.') %}
+      <button class="btn btn-primary mt-4" @click="add()" {{ 'disabled' if not branches }}>{{ icon('plus') }}Add rule</button>{% endcall %}</div>
+    {% else %}
+    <div class="overflow-x-auto">
+      <div class="grid min-w-[48rem] grid-cols-7 gap-3">
+        {% for i in range(7) %}
+        <div>
+          <div class="mb-2 text-xs font-medium uppercase tracking-wide text-gray-500">{{ days[i][:3] }}</div>
+          <div class="space-y-2">
+            {% for r in rules if r.weekday == i %}
+            <button type="button" @click='edit({{ r|tojson }})'
+              class="card w-full p-3 text-left hover:border-teal-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 {{ 'opacity-60' if not r.active }}">
+              <div class="text-sm font-medium text-gray-900">{{ r.start_time|range12(r.end_time) }}</div>
+              <div class="mt-0.5 text-sm text-gray-600">{{ branch_names.get(r.branch_id, 'Unknown branch') }}</div>
+              <div class="mt-2 flex flex-wrap items-center gap-1.5">
+                {% if r.recurrence == 'alternate' %}<span class="badge badge-teal">Alternate weeks</span>{% endif %}
+                {% if not r.active %}<span class="badge badge-gray">Inactive</span>{% endif %}
+                <span class="text-xs text-gray-400">{{ r.slot_minutes }} min</span>
+              </div>
+              {% if r.recurrence == 'alternate' %}<div class="mt-1.5 text-xs text-gray-500">Starts {{ r.anchor_date|short_date }}, every 14 days</div>{% endif %}
+              {% if r.valid_from or r.valid_to %}<div class="mt-1 text-xs text-gray-500">{% if r.valid_from %}From {{ r.valid_from|short_date }}{% endif %}{% if r.valid_to %} until {{ r.valid_to|short_date }}{% endif %}</div>{% endif %}
+            </button>
+            {% else %}
+            <div class="rounded-lg border border-dashed border-gray-200 px-3 py-4 text-center text-xs text-gray-400">No session</div>
+            {% endfor %}
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+  </section>
+
+  <!-- Rotation preview -->
+  <section>
+    <div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+      <h2 class="text-sm font-semibold text-gray-900">Next 4 weeks</h2>
+      <p class="text-xs text-gray-500">Includes leave. Highlighted cells follow an alternate-week rule.</p>
+    </div>
+
+    {% if preview.rotation %}
+    <div class="mb-3 flex flex-wrap gap-2">
+      {% for x in preview.rotation[:8] %}
+      <span class="badge badge-teal !px-2.5 !py-1">{{ x.date|short_date }}: {{ x.branch_name }}</span>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    <div class="card overflow-x-auto">
+      <table class="min-w-[56rem] w-full table-fixed border-collapse">
+        <thead><tr class="bg-gray-50">
+          <th class="th w-24">Week</th>
+          {% for i in range(7) %}<th class="th">{{ days[i][:3] }}</th>{% endfor %}
+        </tr></thead>
+        <tbody>
+        {% for week in preview.weeks %}
+          <tr class="border-t border-gray-200 align-top">
+            <td class="td text-xs text-gray-500">{{ week[0].date|short_date }}</td>
+            {% for day in week %}
+            {% set alt = day.sessions|selectattr('recurrence', 'equalto', 'alternate')|list %}
+            <td class="px-2 py-2 {{ 'opacity-50' if day.is_past }} {{ 'bg-teal-50/60' if alt and not day.on_leave }}">
+              <div class="mb-1 flex items-center justify-between text-xs {{ 'font-semibold text-teal-700' if day.is_today else 'text-gray-400' }}">
+                <span>{{ day.date[8:]|int }}</span>
+                {% if day.is_today %}<span>Today</span>{% endif %}
+              </div>
+              {% if day.on_leave %}
+                <span class="badge badge-amber" title="{{ day.leave_reason }}">On leave</span>
+              {% else %}
+                {% for s in day.sessions %}
+                <div class="mb-1 text-xs leading-snug">
+                  <div class="font-medium text-gray-900">{{ s.branch_name }}</div>
+                  <div class="text-gray-500">{{ s.start_time|range12(s.end_time) }}</div>
+                </div>
+                {% endfor %}
+              {% endif %}
+            </td>
+            {% endfor %}
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Rule modal -->
+  {% call modal('open', "editing ? 'Edit schedule rule' : 'Add schedule rule'", 'max-w-xl') %}
+  <form @submit.prevent="save()" class="space-y-4 p-5" novalidate>
+    <div x-show="formError" x-cloak class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700" role="alert" x-text="formError"></div>
+    <div class="grid grid-cols-2 gap-4">
+      <div>
+        <label class="label" for="r-branch">Branch</label>
+        <select id="r-branch" class="input" :class="errors.branch_id && 'input-error'" x-model="form.branch_id">
+          <option value="">Select branch</option>
+          <template x-for="b in branches" :key="b.id"><option :value="b.id" x-text="b.name"></option></template>
+        </select>
+        <p class="field-error" x-show="errors.branch_id" x-text="errors.branch_id"></p>
+      </div>
+      <div>
+        <label class="label" for="r-day">Weekday</label>
+        <select id="r-day" class="input" x-model.number="form.weekday" @change="syncAnchor()">
+          {% for i in range(7) %}<option value="{{ i }}">{{ days[i] }}</option>{% endfor %}
+        </select>
+      </div>
+    </div>
+    <div class="grid grid-cols-3 gap-4">
+      <div>
+        <label class="label" for="r-start">Start</label>
+        <input id="r-start" type="time" class="input" :class="errors.start_time && 'input-error'" x-model="form.start_time">
+        <p class="field-error" x-show="errors.start_time" x-text="errors.start_time"></p>
+      </div>
+      <div>
+        <label class="label" for="r-end">End</label>
+        <input id="r-end" type="time" class="input" :class="(errors.end_time || errors.__all) && 'input-error'" x-model="form.end_time">
+        <p class="field-error" x-show="errors.end_time" x-text="errors.end_time"></p>
+      </div>
+      <div>
+        <label class="label" for="r-slot">Slot (min)</label>
+        <input id="r-slot" type="number" min="5" max="240" step="5" class="input" :class="errors.slot_minutes && 'input-error'" x-model.number="form.slot_minutes">
+        <p class="field-error" x-show="errors.slot_minutes" x-text="errors.slot_minutes"></p>
+      </div>
+    </div>
+
+    <fieldset>
+      <legend class="label">Repeats</legend>
+      <div class="grid grid-cols-2 gap-3">
+        <label class="flex cursor-pointer items-start gap-2 rounded-lg border p-3 text-sm" :class="form.recurrence === 'weekly' ? 'border-teal-500 bg-teal-50/50' : 'border-gray-200'">
+          <input type="radio" class="mt-0.5 text-teal-600 focus:ring-teal-500" value="weekly" x-model="form.recurrence">
+          <span><span class="font-medium text-gray-900">Every week</span></span>
+        </label>
+        <label class="flex cursor-pointer items-start gap-2 rounded-lg border p-3 text-sm" :class="form.recurrence === 'alternate' ? 'border-teal-500 bg-teal-50/50' : 'border-gray-200'">
+          <input type="radio" class="mt-0.5 text-teal-600 focus:ring-teal-500" value="alternate" x-model="form.recurrence" @change="syncAnchor()">
+          <span><span class="font-medium text-gray-900">Alternate weeks</span><span class="block text-xs text-gray-500">Every 14 days</span></span>
+        </label>
+      </div>
+    </fieldset>
+
+    <div x-show="form.recurrence === 'alternate'" x-cloak>
+      <label class="label" for="r-anchor">First date this rule applies</label>
+      <input id="r-anchor" type="date" class="input" :class="errors.anchor_date && 'input-error'" x-model="form.anchor_date">
+      <p class="field-error" x-show="errors.anchor_date" x-text="errors.anchor_date"></p>
+      <p class="mt-1 text-xs text-gray-500" x-text="anchorHint()"></p>
+    </div>
+
+    <div class="grid grid-cols-2 gap-4">
+      <div>
+        <label class="label" for="r-from">Valid from <span class="font-normal text-gray-400">(optional)</span></label>
+        <input id="r-from" type="date" class="input" x-model="form.valid_from">
+      </div>
+      <div>
+        <label class="label" for="r-to">Valid until <span class="font-normal text-gray-400">(optional)</span></label>
+        <input id="r-to" type="date" class="input" :class="errors.valid_to && 'input-error'" x-model="form.valid_to">
+        <p class="field-error" x-show="errors.valid_to" x-text="errors.valid_to"></p>
+      </div>
+    </div>
+    <label class="flex items-center gap-2 text-sm text-gray-700"><input type="checkbox" class="rounded border-gray-300 text-teal-600 focus:ring-teal-500" x-model="form.active">Active</label>
+
+    <div class="flex items-center justify-between border-t border-gray-200 pt-4">
+      <div>
+        <template x-if="editing">
+          <div>
+            <button type="button" class="btn btn-danger" x-show="!confirmDelete" @click="confirmDelete = true">Delete</button>
+            <span x-show="confirmDelete" x-cloak class="flex items-center gap-2 text-sm">
+              <span class="text-gray-600">Delete this rule?</span>
+              <button type="button" class="btn btn-danger btn-sm" :disabled="saving" @click="remove()">Yes, delete</button>
+              <button type="button" class="btn btn-sm" @click="confirmDelete = false">No</button>
+            </span>
+          </div>
+        </template>
+      </div>
+      <div class="flex gap-2">
+        <button type="button" class="btn" @click="open = false">Cancel</button>
+        <button class="btn btn-primary" :disabled="saving" x-text="saving ? 'Saving...' : 'Save rule'"></button>
+      </div>
+    </div>
+  </form>
+  {% endcall %}
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('alpine:init', () => {
+  const DAYS = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+  const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const jsWeekday = d => (d.getDay() + 6) % 7;            // Monday = 0, like the server
+  const parse = s => new Date(s + 'T00:00:00');
+  const nextOn = (wd) => { const d = new Date(); d.setHours(0,0,0,0); while (jsWeekday(d) !== wd) d.setDate(d.getDate() + 1); return d; };
+
+  Alpine.data('scheduleRules', (doctor, branches) => ({
+    branches, doctor, open: false, editing: null, saving: false, confirmDelete: false, errors: {}, formError: '', form: {},
+    blank() {
+      return { doctor_id: doctor.id, branch_id: '', weekday: 0, start_time: '09:00', end_time: '13:00',
+               slot_minutes: doctor.default_slot_minutes || 30, recurrence: 'weekly', anchor_date: '',
+               valid_from: '', valid_to: '', active: true };
+    },
+    reset() { this.errors = {}; this.formError = ''; this.confirmDelete = false; },
+    add() { this.reset(); this.editing = null; this.form = this.blank(); this.open = true; },
+    edit(rule) {
+      this.reset(); this.editing = rule.id;
+      this.form = { ...this.blank(), ...rule, anchor_date: rule.anchor_date || '', valid_from: rule.valid_from || '', valid_to: rule.valid_to || '' };
+      this.open = true;
+    },
+    // Keep the anchor on the chosen weekday: suggest the next such date if it is empty or mismatched.
+    syncAnchor() {
+      if (this.form.recurrence !== 'alternate') return;
+      const a = this.form.anchor_date ? parse(this.form.anchor_date) : null;
+      if (!a || jsWeekday(a) !== this.form.weekday) this.form.anchor_date = iso(nextOn(this.form.weekday));
+    },
+    anchorHint() {
+      if (!this.form.anchor_date) return 'Pick a date that falls on the selected weekday.';
+      const a = parse(this.form.anchor_date);
+      if (jsWeekday(a) !== this.form.weekday) return 'This date is a ' + DAYS[jsWeekday(a)] + '. It must be a ' + DAYS[this.form.weekday] + '.';
+      const b = new Date(a); b.setDate(b.getDate() + 14);
+      const f = d => d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+      return 'Applies on ' + f(a) + ', then ' + f(b) + ', and every 14 days after. Add a second rule one week later for the other branch.';
+    },
+    payload() {
+      const f = { ...this.form };
+      for (const k of ['anchor_date', 'valid_from', 'valid_to']) if (!f[k]) f[k] = null;
+      if (f.recurrence === 'weekly') f.anchor_date = null;
+      delete f.id;
+      return f;
+    },
+    async save() {
+      this.saving = true; this.reset();
+      try {
+        await api(this.editing ? '/schedule/rules/' + this.editing : '/schedule/rules', { method: this.editing ? 'PUT' : 'POST', body: this.payload() });
+        flash(this.editing ? 'Rule updated' : 'Rule added'); location.reload();
+      } catch (e) { this.errors = e.errors || {}; this.formError = Object.keys(this.errors).length ? '' : e.message; this.saving = false; }
+    },
+    async remove() {
+      this.saving = true;
+      try { await api('/schedule/rules/' + this.editing, { method: 'DELETE' }); flash('Rule deleted'); location.reload(); }
+      catch (e) { this.formError = e.message; this.saving = false; this.confirmDelete = false; }
+    },
+  }));
+});
+</script>
+{% endblock %}

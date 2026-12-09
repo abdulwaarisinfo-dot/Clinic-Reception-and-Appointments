@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import icon, empty_state, page_header %}
+{% block title %}Overview{% endblock %}
+{% block content %}
+<div x-data="overviewPage()" x-init="init()">
+  {% call page_header('Overview') %}
+    <a href="/appointments" class="btn btn-primary">{{ icon('plus') }}New appointment</a>
+  {% endcall %}
+  <p class="-mt-4 mb-6 text-sm text-gray-500" x-text="d ? 'Today, ' + dateLabel(d.today) : ''"></p>
+
+  <div x-show="error" x-cloak class="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"><span x-text="error"></span> <button class="underline" @click="load()">Retry</button></div>
+
+  <!-- Today's counters -->
+  <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
+    <template x-for="c in cards()" :key="c.key">
+      <div class="card p-5 transition-colors duration-700" :class="flash[c.key] ? 'border-teal-300 bg-teal-50/50' : ''">
+        <p class="text-sm text-gray-500" x-text="c.label"></p>
+        <template x-if="d"><p class="mt-2 text-3xl font-semibold text-gray-900" x-text="d.stats[c.key]" :data-stat="c.key"></p></template>
+        <template x-if="!d"><div class="mt-3 h-8 w-12 animate-pulse rounded bg-gray-100"></div></template>
+        <p class="mt-1 text-xs text-gray-400" x-show="d && c.key === 'total'" x-text="d ? d.stats.completed + ' completed, ' + d.stats.no_show + ' no-show' : ''"></p>
+      </div>
+    </template>
+  </div>
+
+  <div class="mt-6 grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+    <!-- Upcoming -->
+    <section class="card min-w-0">
+      <div class="border-b border-gray-200 px-5 py-4"><h2 class="text-sm font-semibold text-gray-900">Upcoming appointments</h2></div>
+      <div x-show="d && !d.upcoming.length" x-cloak>
+        {% call empty_state('calendar-check', 'Nothing coming up', 'New bookings will appear here as they are made.') %}{% endcall %}
+      </div>
+      <ul class="divide-y divide-gray-100" x-show="d && d.upcoming.length">
+        <template x-for="a in (d ? d.upcoming : [])" :key="a.id">
+          <li class="flex items-center gap-4 px-5 py-3.5 transition-colors duration-700" :class="newIds.has(a.id) ? 'bg-teal-50' : ''">
+            <div class="w-24 shrink-0"><div class="text-sm font-medium text-gray-900" x-text="a.time_label"></div><div class="text-xs text-gray-500" x-text="a.day_label"></div></div>
+            <div class="min-w-0 flex-1">
+              <div class="truncate text-sm font-medium text-gray-900" x-text="a.patient_name"></div>
+              <div class="truncate text-xs text-gray-500" x-text="a.doctor_name + ' · ' + a.branch_name + ' · ' + a.treatment"></div>
+            </div>
+            <span class="badge" :class="a.status === 'confirmed' ? 'badge-green' : 'badge-amber'" x-text="a.status === 'confirmed' ? 'Confirmed' : 'Pending'"></span>
+          </li>
+        </template>
+      </ul>
+      <div x-show="!d" class="space-y-3 p-5"><template x-for="i in 4"><div class="h-5 animate-pulse rounded bg-gray-100"></div></template></div>
+    </section>
+
+    <div class="space-y-6">
+      <!-- Per branch -->
+      <section class="card">
+        <div class="border-b border-gray-200 px-5 py-4"><h2 class="text-sm font-semibold text-gray-900">Today by branch</h2></div>
+        <ul class="divide-y divide-gray-100">
+          <template x-for="b in (d ? d.per_branch : [])" :key="b.id">
+            <li class="flex items-center justify-between px-5 py-3">
+              <span class="text-sm text-gray-700" x-text="b.name"></span>
+              <span class="text-sm"><span class="font-semibold text-gray-900" x-text="b.total"></span> <span class="text-gray-400" x-show="b.pending" x-text="'(' + b.pending + ' pending)'"></span></span>
+            </li>
+          </template>
+        </ul>
+        <p x-show="d && !d.per_branch.length" x-cloak class="px-5 py-6 text-center text-sm text-gray-500">No active branches.</p>
+      </section>
+
+      <!-- Activity -->
+      <section class="card">
+        <div class="flex items-center justify-between border-b border-gray-200 px-5 py-4">
+          <h2 class="text-sm font-semibold text-gray-900">Live activity</h2>
+          <span class="flex items-center gap-1.5 text-xs text-gray-500"><span class="h-2 w-2 rounded-full bg-green-500"></span>Updates automatically</span>
+        </div>
+        <ul class="max-h-80 divide-y divide-gray-100 overflow-y-auto">
+          <template x-for="a in (d ? d.activity : [])" :key="a.id + a.updated_at">
+            <li class="px-5 py-3 text-sm transition-colors duration-700" :class="newIds.has(a.id) ? 'bg-teal-50' : ''">
+              <span class="font-medium text-gray-900" x-text="a.patient_name"></span>
+              <span class="text-gray-600" x-text="verb(a)"></span>
+              <div class="mt-0.5 text-xs text-gray-400" x-text="a.doctor_name + ' · ' + a.day_label + ' ' + a.time_label"></div>
+            </li>
+          </template>
+        </ul>
+        <p x-show="d && !d.activity.length" x-cloak class="px-5 py-6 text-center text-sm text-gray-500">No activity yet.</p>
+      </section>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('alpine:init', () => {
+  Alpine.data('overviewPage', () => ({
+    d: null, error: '', newIds: new Set(), flash: {},
+    init() {
+      window.addEventListener('branch-change', () => this.load());
+      window.addEventListener('clinic-reconnected', () => this.load());
+      window.addEventListener('clinic-event', (e) => {
+        const { event, data } = e.detail;
+        if (!(event.startsWith('appointment.') || event === 'leave.changed')) return;
+        const id = data.appointment && data.appointment.id;
+        const before = this.d ? { ...this.d.stats } : null;
+        this.load().then(() => {
+          if (id) this.mark(id);
+          if (before && this.d) for (const k of Object.keys(before)) if (before[k] !== this.d.stats[k]) this.pulse(k);
+        });
+      });
+      this.load();
+    },
+    cards: () => [{ key: 'total', label: 'Total today' }, { key: 'pending', label: 'Pending' }, { key: 'confirmed', label: 'Confirmed' }, { key: 'cancelled', label: 'Cancelled' }],
+    dateLabel: iso => new Date(iso + 'T00:00:00Z').toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
+    verb(a) { return ({ created: 'booked an appointment', confirmed: 'appointment confirmed', cancelled: 'appointment cancelled', completed: 'appointment completed', no_show: 'did not attend', updated: 'appointment updated' })[a.action] || 'appointment updated'; },
+    mark(id) { this.newIds = new Set([...this.newIds, id]); setTimeout(() => { const n = new Set(this.newIds); n.delete(id); this.newIds = n; }, 4000); },
+    pulse(k) { this.flash = { ...this.flash, [k]: true }; setTimeout(() => { this.flash = { ...this.flash, [k]: false }; }, 2500); },
+    async load() {
+      const b = window.currentBranch && window.currentBranch();
+      try { this.d = await api('/overview/data' + (b ? '?branch_id=' + b : '')); this.error = ''; }
+      catch (e) { this.error = e.message; }
+    },
+  }));
+});
+</script>
+{% endblock %}

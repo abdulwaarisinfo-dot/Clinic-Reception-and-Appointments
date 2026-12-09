@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import icon, modal, empty_state, page_header %}
+{% block title %}Patients{% endblock %}
+{% block content %}
+<div x-data="patientsPage()">
+  {% call page_header('Patients', 'Patients are created automatically when an appointment is booked.') %}
+    <div class="relative">
+      <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">{{ icon('search') }}</span>
+      <input type="search" class="input !pl-9 sm:w-64" placeholder="Filter by name or phone" x-model="q" aria-label="Filter patients">
+    </div>
+  {% endcall %}
+
+  <div class="card overflow-hidden">
+    {% if not patients %}
+      {% call empty_state('users', 'No patients yet', 'Book an appointment and the patient will show up here.') %}{% endcall %}
+    {% else %}
+    <div class="overflow-x-auto">
+      <table class="min-w-full divide-y divide-gray-200">
+        <thead class="bg-gray-50"><tr><th class="th">Patient</th><th class="th">Phone</th><th class="th">Appointments</th><th class="th">Latest</th><th class="th"></th></tr></thead>
+        <tbody class="divide-y divide-gray-100">
+          {% for p in patients %}
+          <tr x-show='match({{ (p.name ~ " " ~ p.phone)|tojson }})'  class="hover:bg-gray-50/60">
+            <td class="td font-medium text-gray-900">{{ p.name }}</td>
+            <td class="td whitespace-nowrap">{{ p.phone }}</td>
+            <td class="td">{{ p.appointment_count }}</td>
+            <td class="td whitespace-nowrap">{{ p.last_appointment[:10]|short_date if p.last_appointment else '—' }}</td>
+            <td class="td text-right"><button class="btn btn-sm" @click='show({{ p.id|tojson }})'>History</button></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p x-show="q && !visible()" x-cloak class="px-5 py-8 text-center text-sm text-gray-500">No patients match that search.</p>
+    {% endif %}
+  </div>
+
+  {% call modal('open', "d ? d.patient.name : 'Patient'", 'max-w-2xl') %}
+  <div class="p-5">
+    <div x-show="loading" class="animate-pulse space-y-2"><div class="h-4 w-1/3 rounded bg-gray-100"></div><div class="h-4 w-2/3 rounded bg-gray-100"></div></div>
+    <p x-show="error" x-cloak class="text-sm text-red-600" x-text="error"></p>
+    <template x-if="d">
+      <div>
+        <p class="text-sm text-gray-600" x-text="d.patient.phone"></p>
+        <p class="mt-1 text-sm text-gray-500" x-show="d.patient.notes" x-text="d.patient.notes"></p>
+        <h3 class="mt-5 mb-2 text-sm font-semibold text-gray-900">Appointment history</h3>
+        <p x-show="!d.appointments.length" class="rounded-lg bg-gray-50 px-3 py-6 text-center text-sm text-gray-500">No appointments yet.</p>
+        <ul class="divide-y divide-gray-100 rounded-lg border border-gray-200">
+          <template x-for="a in d.appointments" :key="a.id">
+            <li class="flex items-center gap-4 px-4 py-3">
+              <div class="w-28 shrink-0"><div class="text-sm font-medium text-gray-900" x-text="a.day_label"></div><div class="text-xs text-gray-500" x-text="a.time_label"></div></div>
+              <div class="min-w-0 flex-1"><div class="truncate text-sm text-gray-800" x-text="a.treatment"></div><div class="truncate text-xs text-gray-500" x-text="a.doctor_name + ' · ' + a.branch_name"></div></div>
+              <span class="badge" :class="cls(a.status)" x-text="label(a.status)"></span>
+            </li>
+          </template>
+        </ul>
+      </div>
+    </template>
+  </div>
+  {% endcall %}
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+document.addEventListener('alpine:init', () => {
+  const S = { pending: ['Pending', 'badge-amber'], confirmed: ['Confirmed', 'badge-green'], completed: ['Completed', 'badge-gray'], cancelled: ['Cancelled', 'badge-red'], no_show: ['No show', 'badge-red'] };
+  Alpine.data('patientsPage', () => ({
+    q: '', open: false, d: null, loading: false, error: '',
+    match(text) { return !this.q.trim() || text.toLowerCase().includes(this.q.trim().toLowerCase()) || text.replace(/\D/g, '').includes(this.q.replace(/\D/g, '') || '\u0000'); },
+    visible() { return [...document.querySelectorAll('tbody tr')].some(r => r.style.display !== 'none'); },
+    label: s => (S[s] || [s])[0], cls: s => (S[s] || [0, 'badge-gray'])[1],
+    async show(id) {
+      this.d = null; this.error = ''; this.loading = true; this.open = true;
+      try { this.d = await api('/patients/' + id); } catch (e) { this.error = e.message; }
+      this.loading = false;
+    },
+  }));
+});
+</script>
+{% endblock %}

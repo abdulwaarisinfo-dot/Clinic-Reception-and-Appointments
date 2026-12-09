@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import icon, modal, empty_state, page_header %}
+{% block title %}Branches{% endblock %}
+{% block content %}
+<div x-data="crud('/branches', {name:'', address:'', city:'Karachi', phone:'', active:true}, 'Branch')">
+  {% call page_header('Branches', 'Clinic locations where doctors see patients.') %}
+    <button class="btn btn-primary" @click="add()">{{ icon('plus') }}Add branch</button>
+  {% endcall %}
+
+  <div class="card overflow-hidden">
+    {% if not branches %}
+      {% call empty_state('building-2', 'No branches yet', 'Add your first branch to start building doctor schedules.') %}
+        <button class="btn btn-primary mt-4" @click="add()">{{ icon('plus') }}Add branch</button>
+      {% endcall %}
+    {% else %}
+    <div class="overflow-x-auto">
+      <table class="min-w-full divide-y divide-gray-200">
+        <thead class="bg-gray-50"><tr>
+          <th class="th">Branch</th><th class="th">Address</th><th class="th">Phone</th><th class="th">Status</th><th class="th"></th>
+        </tr></thead>
+        <tbody class="divide-y divide-gray-100">
+          {% for b in branches %}
+          <tr class="hover:bg-gray-50/60">
+            <td class="td font-medium text-gray-900">{{ b.name }}<div class="text-xs font-normal text-gray-500">{{ b.city }}</div></td>
+            <td class="td">{{ b.address }}</td>
+            <td class="td whitespace-nowrap">{{ b.phone }}</td>
+            <td class="td"><span class="badge {{ 'badge-green' if b.active else 'badge-gray' }}">{{ 'Active' if b.active else 'Inactive' }}</span></td>
+            <td class="td text-right"><button class="btn btn-sm" @click='edit({{ b|tojson }})'>Edit</button></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+  </div>
+
+  {% call modal('open', "editing ? 'Edit branch' : 'Add branch'") %}
+  <form @submit.prevent="save()" class="space-y-4 p-5" novalidate>
+    <div x-show="formError" x-cloak class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700" x-text="formError"></div>
+    <div>
+      <label class="label" for="b-name">Name</label>
+      <input id="b-name" class="input" :class="errors.name && 'input-error'" x-model="form.name" placeholder="e.g. North Nazimabad">
+      <p class="field-error" x-show="errors.name" x-text="errors.name"></p>
+    </div>
+    <div>
+      <label class="label" for="b-addr">Address</label>
+      <input id="b-addr" class="input" :class="errors.address && 'input-error'" x-model="form.address">
+      <p class="field-error" x-show="errors.address" x-text="errors.address"></p>
+    </div>
+    <div class="grid grid-cols-2 gap-4">
+      <div>
+        <label class="label" for="b-city">City</label>
+        <input id="b-city" class="input" x-model="form.city">
+      </div>
+      <div>
+        <label class="label" for="b-phone">Phone</label>
+        <input id="b-phone" class="input" :class="errors.phone && 'input-error'" x-model="form.phone" placeholder="+92 21 ...">
+        <p class="field-error" x-show="errors.phone" x-text="errors.phone"></p>
+      </div>
+    </div>
+    <label class="flex items-center gap-2 text-sm text-gray-700"><input type="checkbox" class="rounded border-gray-300 text-teal-600 focus:ring-teal-500" x-model="form.active">Active (can be scheduled)</label>
+    <div class="flex justify-end gap-2 border-t border-gray-200 pt-4">
+      <button type="button" class="btn" @click="open = false">Cancel</button>
+      <button class="btn btn-primary" :disabled="saving" x-text="saving ? 'Saving...' : 'Save branch'"></button>
+    </div>
+  </form>
+  {% endcall %}
+</div>
+{% endblock %}

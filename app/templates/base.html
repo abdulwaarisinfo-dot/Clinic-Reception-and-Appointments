@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Clinic{% endblock %} · Clinic Admin</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = { theme: { extend: { fontFamily: { sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'] } } } };
+  </script>
+  <style type="text/tailwindcss">
+    @layer components {
+      .card { @apply bg-white border border-gray-200 rounded-lg; }
+      .btn { @apply inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 disabled:opacity-50 disabled:cursor-not-allowed; }
+      .btn-primary { @apply bg-teal-600 border-teal-600 text-white hover:bg-teal-700; }
+      .btn-danger { @apply text-red-700 border-red-200 hover:bg-red-50; }
+      .btn-sm { @apply px-2.5 py-1.5 text-xs; }
+      .input { @apply block w-full rounded-lg border border-gray-300 bg-white px-3 h-10 text-sm text-gray-900 placeholder-gray-400 focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500; }
+      .input-error { @apply border-red-400; }
+      .label { @apply block text-sm font-medium text-gray-700 mb-1; }
+      .field-error { @apply mt-1 text-xs text-red-600; }
+      .badge { @apply inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium; }
+      .badge-green { @apply bg-green-50 text-green-700; }
+      .badge-amber { @apply bg-amber-50 text-amber-700; }
+      .badge-red { @apply bg-red-50 text-red-700; }
+      .badge-gray { @apply bg-gray-100 text-gray-600; }
+      .badge-teal { @apply bg-teal-50 text-teal-700; }
+      .th { @apply px-4 py-3 text-left text-xs font-medium uppercase tracking-wide text-gray-500; }
+      .td { @apply px-4 py-3.5 text-sm text-gray-700; }
+    }
+  </style>
+  <script defer src="/static/app.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
+  <script defer src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>[x-cloak]{display:none !important}</style>
+</head>
+<body class="h-full bg-gray-50 font-sans text-gray-900 antialiased" x-data>
+{% from "partials/macros.html" import icon %}
+<div class="flex h-full">
+  <!-- Sidebar -->
+  <aside class="hidden lg:flex w-60 shrink-0 flex-col border-r border-gray-200 bg-white">
+    <div class="flex h-16 items-center gap-2.5 px-5 border-b border-gray-200">
+      <div class="flex h-8 w-8 items-center justify-center rounded-lg bg-teal-600 text-white">{{ icon('smile', 'h-4 w-4') }}</div>
+      <span class="text-sm font-semibold">Clinic Admin</span>
+    </div>
+    <nav class="flex-1 space-y-1 p-3">
+      {% for key, href, ic, label in nav %}
+      <a href="{{ href }}" class="flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium {{ 'bg-teal-50 text-teal-700' if key == active else 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">
+        {{ icon(ic, 'h-4 w-4') }}{{ label }}
+      </a>
+      {% endfor %}
+    </nav>
+    <div class="border-t border-gray-200 p-4 text-xs text-gray-500">Times shown in Asia/Karachi</div>
+  </aside>
+
+  <div class="flex min-w-0 flex-1 flex-col">
+    <!-- Top bar -->
+    <header class="flex h-16 shrink-0 items-center justify-between gap-4 border-b border-gray-200 bg-white px-4 sm:px-6">
+      <div class="flex items-center gap-3">
+        <div x-data="{ open: false }" class="relative lg:hidden">
+          <button class="btn btn-sm" @click="open = !open" aria-label="Menu">{{ icon('menu', 'h-4 w-4') }}</button>
+          <div x-show="open" x-cloak @click.outside="open = false" class="absolute left-0 top-full z-30 mt-2 w-56 rounded-lg border border-gray-200 bg-white p-2 shadow-sm">
+            {% for key, href, ic, label in nav %}
+            <a href="{{ href }}" class="flex items-center gap-3 rounded-lg px-3 py-2 text-sm {{ 'bg-teal-50 text-teal-700' if key == active else 'text-gray-700 hover:bg-gray-50' }}">{{ icon(ic, 'h-4 w-4') }}{{ label }}</a>
+            {% endfor %}
+          </div>
+        </div>
+        <label class="flex items-center gap-2 text-sm text-gray-600">
+          <span class="hidden sm:inline">Branch</span>
+          <select id="branch-filter" class="input !w-auto" aria-label="Branch filter">
+            <option value="">All branches</option>
+            {% for b in nav_branches %}<option value="{{ b.id }}">{{ b.name }}</option>{% endfor %}
+          </select>
+        </label>
+      </div>
+      <div class="flex items-center gap-3">
+        <span id="live-dot" class="inline-flex items-center gap-1.5 text-xs text-gray-500" title="Live updates"><span id="live-dot-i" class="h-2 w-2 rounded-full bg-gray-300"></span><span id="live-dot-t">Connecting…</span></span>
+        <div x-data="{ open: false }" class="relative">
+          <button class="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-gray-700 hover:bg-gray-50" @click="open = !open">
+            <span class="flex h-8 w-8 items-center justify-center rounded-full bg-gray-100 text-xs font-semibold text-gray-600">{{ (user_email or 'A')[:1]|upper }}</span>
+            <span class="hidden sm:inline max-w-[10rem] truncate">{{ user_email }}</span>
+            {{ icon('chevron-down', 'h-4 w-4 text-gray-400') }}
+          </button>
+          <div x-show="open" x-cloak @click.outside="open = false" class="absolute right-0 top-full z-30 mt-2 w-48 rounded-lg border border-gray-200 bg-white p-1 shadow-sm">
+            <form method="post" action="/logout">
+              <button class="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-gray-700 hover:bg-gray-50">{{ icon('log-out', 'h-4 w-4') }}Sign out</button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main class="flex-1 overflow-y-auto">
+      <div class="mx-auto max-w-7xl px-4 py-6 sm:px-6">{% block content %}{% endblock %}</div>
+    </main>
+  </div>
+</div>
+
+<!-- Toasts -->
+<div class="pointer-events-none fixed bottom-4 right-4 z-50 flex w-80 flex-col gap-2" aria-live="polite">
+  <template x-for="t in $store.ui.toasts" :key="t.id">
+    <div class="pointer-events-auto rounded-lg border bg-white px-4 py-3 text-sm shadow-sm"
+         :class="t.kind === 'error' ? 'border-red-200 text-red-800' : 'border-gray-200 text-gray-800'">
+      <span x-text="t.message"></span>
+    </div>
+  </template>
+</div>
+<script>
+  // Global branch filter, remembered per browser; pages listen for 'branch-change'.
+  (function () {
+    const sel = document.getElementById('branch-filter');
+    if (!sel) return;
+    const saved = localStorage.getItem('branchFilter') || '';
+    if ([...sel.options].some(o => o.value === saved)) sel.value = saved;
+    window.currentBranch = () => sel.value;
+    sel.addEventListener('change', () => {
+      localStorage.setItem('branchFilter', sel.value);
+      window.dispatchEvent(new CustomEvent('branch-change', { detail: sel.value }));
+    });
+  })();
+</script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

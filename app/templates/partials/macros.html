@@ -1,0 +1,35 @@
+{# Lucide icon placeholder: swapped for SVG by lucide.createIcons() #}
+{% macro icon(name, cls='h-4 w-4') -%}<i data-lucide="{{ name }}" class="{{ cls }}"></i>{%- endmacro %}
+
+{# Modal shell. `open` and `title` are Alpine (JS) expressions, e.g. modal('open', "editing ? 'Edit' : 'Add'"). #}
+{% macro modal(open, title, width='max-w-lg') %}
+<div x-show="{{ open }}" x-cloak class="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-gray-900/40 p-4 sm:py-12"
+     @keydown.escape.window="{{ open }} = false" role="dialog" aria-modal="true">
+  <div class="card w-full {{ width }} shadow-sm" @click.outside="{{ open }} = false">
+    <div class="flex items-center justify-between border-b border-gray-200 px-5 py-4">
+      <h2 class="text-base font-semibold text-gray-900" x-text="{{ title }}"></h2>
+      <button type="button" class="text-gray-400 hover:text-gray-600" @click="{{ open }} = false" aria-label="Close"><i data-lucide="x" class="h-5 w-5"></i></button>
+    </div>
+    {{ caller() }}
+  </div>
+</div>
+{% endmacro %}
+
+{% macro empty_state(icon_name, title, text) %}
+<div class="flex flex-col items-center justify-center px-6 py-14 text-center">
+  <div class="mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-gray-100 text-gray-500"><i data-lucide="{{ icon_name }}" class="h-5 w-5"></i></div>
+  <p class="text-sm font-medium text-gray-900">{{ title }}</p>
+  <p class="mt-1 max-w-sm text-sm text-gray-500">{{ text }}</p>
+  {{ caller() if caller else '' }}
+</div>
+{% endmacro %}
+
+{% macro page_header(title, subtitle='') %}
+<div class="mb-6 flex flex-wrap items-center justify-between gap-3">
+  <div>
+    <h1 class="text-xl font-semibold text-gray-900">{{ title }}</h1>
+    {% if subtitle %}<p class="mt-1 text-sm text-gray-500">{{ subtitle }}</p>{% endif %}
+  </div>
+  <div class="flex items-center gap-2">{{ caller() if caller else '' }}</div>
+</div>
+{% endmacro %}
