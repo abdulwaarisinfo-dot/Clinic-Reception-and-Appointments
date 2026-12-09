@@ -13,6 +13,9 @@ _client: AsyncIOMotorClient | None = None
 
 def get_client() -> AsyncIOMotorClient:
     global _client
+    if get_settings().DATA_SOURCE == "sample":
+        # Structural guard: nothing in a sample process can reach the real database, even by accident.
+        raise RuntimeError("DATA_SOURCE=sample: this process has no connection to the real database.")
     if _client is None:
         # tz_aware=True: datetimes come back as aware UTC, never naive.
         _client = AsyncIOMotorClient(get_settings().MONGO_URI, tz_aware=True, serverSelectionTimeoutMS=5000)
@@ -70,3 +73,19 @@ async def startup_checks(db) -> None:
     guard = info.get("uniq_doctor_start_active")
     if not guard or not guard.get("unique"):
         raise RuntimeError("The double-booking index 'uniq_doctor_start_active' is missing or not unique.")
+
+
+async def create_sample_db():
+    """In-memory database filled from the sample dataset. Nothing is written anywhere else.
+
+    Imports are local so that live mode never loads the in-memory driver or the sample builder.
+    """
+    from mongomock_motor import AsyncMongoMockClient
+
+    from app.sample_data import build_for_today
+
+    db = AsyncMongoMockClient(tz_aware=True)[get_settings().DB_NAME]
+    await init_indexes(db)
+    for name, rows in build_for_today(get_settings().tz).as_collections().items():
+        await db[name].insert_many(rows)
+    return db
